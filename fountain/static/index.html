@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>游园喷泉 · 投球挑战</title>
+<style>
+  :root { --blue:#1f6feb; --ink:#1b2733; --line:#d6dde5; --bg:#f4f7fb; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"PingFang SC","Microsoft YaHei",sans-serif;
+         background:var(--bg); color:var(--ink); }
+  header { background:linear-gradient(120deg,#0b3d91,#1f6feb); color:#fff;
+           padding:14px 22px; display:flex; gap:18px; align-items:center; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  header .stat { font-size:13px; background:rgba(255,255,255,.15);
+                 padding:4px 10px; border-radius:12px; }
+  main { display:grid; grid-template-columns: 2fr 1fr; gap:16px; padding:16px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px;
+          padding:14px; margin-bottom:14px; }
+  .card h2 { font-size:15px; margin:0 0 10px; }
+  .pillars { display:grid; grid-template-columns: repeat(3,1fr); gap:12px; }
+  .pillar { border:1px solid var(--line); border-radius:10px; padding:12px;
+            background:#fbfdff; }
+  .pillar.stopped { background:#f3f0ec; border-color:#b8a89a; }
+  .pillar h3 { margin:0 0 8px; font-size:14px; display:flex; justify-content:space-between; }
+  .water { height:46px; border-radius:6px; margin-bottom:8px; position:relative;
+           background:linear-gradient(180deg,#bfe0ff,#eaf4ff); overflow:hidden; }
+  .water.off { background:repeating-linear-gradient(45deg,#e8e2da,#e8e2da 6px,#f3eee8 6px,#f3eee8 12px); }
+  .trail { position:absolute; top:6px; font-size:11px; padding:1px 6px;
+           border-radius:8px; background:#fff7cc; border:1px solid #e6d27a; }
+  label { font-size:12px; display:block; margin:6px 0 2px; color:#46566a; }
+  input[type=range] { width:100%; }
+  button { border:1px solid var(--blue); background:#fff; color:var(--blue);
+           border-radius:6px; padding:5px 10px; font-size:12px; cursor:pointer;
+           margin:3px 4px 0 0; }
+  button.primary { background:var(--blue); color:#fff; }
+  button.danger { border-color:#b5473f; color:#b5473f; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .basket { margin-top:8px; padding:8px; border:1px dashed var(--line);
+            border-radius:8px; font-size:12px; min-height:42px; }
+  .ball { display:inline-block; width:18px; height:18px; border-radius:50%;
+          margin:2px; border:1px solid rgba(0,0,0,.15); vertical-align:middle; }
+  .红 { background:#e5484d; } .黄 { background:#f5d90a; } .蓝 { background:#3e8ef7; }
+  .ticker { max-height:170px; overflow:auto; font-size:12px; }
+  .ticker div { padding:3px 0; border-bottom:1px dotted var(--line); }
+  .tag { font-size:10px; padding:1px 6px; border-radius:8px; margin-right:6px;
+         background:#eef2f7; color:#51617a; }
+  .tag.score { background:#dff3e3; color:#1c7a37; }
+  .tag.ticket { background:#fff1c9; color:#92690a; }
+  .tag.miss,.tag.stop { background:#fde2e0; color:#a2352d; }
+  .tag.trail { background:#ece2ff; color:#5b3aa0; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  th,td { border-bottom:1px solid var(--line); padding:4px 6px; text-align:left; }
+  .ok { color:#1c7a37; } .bad { color:#a2352d; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  select,input[type=number] { padding:5px; border:1px solid var(--line);
+            border-radius:6px; font-size:12px; }
+  .muted { color:#78859a; font-size:11px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>游园喷泉 · 投球挑战</h1>
+  <span class="stat" id="st-state">状态：-</span>
+  <span class="stat" id="st-turn">轮到：-</span>
+  <span class="stat" id="st-chance">机会：-</span>
+  <span class="stat" id="st-mode">兑奖：未公布</span>
+  <span class="stat" id="st-token">停水筹码：-</span>
+</header>
+
+<main>
+<section>
+  <div class="card">
+    <h2>水池：调喷头、看力度、开篮清点</h2>
+    <div class="pillars" id="pillars"></div>
+  </div>
+
+  <div class="card">
+    <h2>抛球台</h2>
+    <div class="row">
+      <label>目标柱
+        <select id="th-pillar"><option value="0">1号（远）</option>
+          <option value="1">2号（中）</option><option value="2">3号（近）</option></select>
+      </label>
+      <label>球色
+        <select id="th-color"><option value="">自动轮换</option>
+          <option value="红">红</option><option value="黄">黄</option>
+          <option value="蓝">蓝</option></select>
+      </label>
+      <label style="flex:1;min-width:180px">抛球力度 <span id="th-power-v">0.50</span>
+        <input type="range" id="th-power" min="0" max="1" step="0.01" value="0.5">
+      </label>
+      <button class="primary" id="btn-throw">抛球</button>
+      <span class="muted">提示：把力度调到与该柱“所需力度”相差 0.12 以内即可命中</span>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button id="btn-drag">拖一颗同色球到邻柱水幕造像</button>
+      <button id="btn-swap">调换 1号篮 与 2号篮</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>裁判台</h2>
+    <div class="row">
+      <button id="btn-mode-streak">公布：按连中次数兑换</button>
+      <button id="btn-mode-color">公布：按集齐的颜色兑换</button>
+      <button id="btn-seal" class="danger">封存验收相机</button>
+      <button id="btn-reconcile">期末四方对账</button>
+    </div>
+    <div id="reconcile" class="muted" style="margin-top:8px"></div>
+  </div>
+</section>
+
+<aside>
+  <div class="card">
+    <h2>直播弹字（原有弹字机制）</h2>
+    <div class="ticker" id="ticker"></div>
+  </div>
+  <div class="card">
+    <h2>直播屏已发奖票（领取人保留）</h2>
+    <table><thead><tr><th>#</th><th>票</th><th>领取人</th><th>核验</th></tr></thead>
+      <tbody id="tickets"></tbody></table>
+  </div>
+  <div class="card">
+    <h2>验收相机落篮记录 <span class="muted" id="cam-info"></span></h2>
+    <table><thead><tr><th>#</th><th>球</th><th>选手</th><th>柱</th><th>结果</th><th>篮</th></tr></thead>
+      <tbody id="records"></tbody></table>
+  </div>
+</aside>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+async function act(action, payload) {
+  const res = await fetch("/api/action/" + action, {
+    method: "POST", headers: {"Content-Type": "application/json"},
+    body: JSON.stringify(payload || {})
+  });
+  const data = await res.json();
+  if (!data.ok) { alert(data.error); return null; }
+  render(data.state);
+  return data;
+}
+async function refresh() {
+  const res = await fetch("/api/state");
+  render(await res.json());
+}
+function ballDot(c) { return `<span class="ball ${c}" title="${c}"></span>`; }
+
+function render(s) {
+  $("st-state").textContent = "状态：" + s.state;
+  $("st-turn").textContent = "轮到：" + s.current_player;
+  $("st-chance").textContent = `机会：${s.used_chances}/${s.total_chances}（剩 ${s.chances_left}）`;
+  $("st-mode").textContent = "兑奖：" + (s.scoring_mode || "未公布");
+  $("st-token").textContent = "停水筹码：" +
+    (s.referee.stop_token_available ? "在手" : "已用于" + (s.referee.stopped_pillar + 1) + "号柱");
+
+  const box = $("pillars");
+  box.innerHTML = "";
+  s.pillars.forEach(p => {
+    const div = document.createElement("div");
+    div.className = "pillar" + (p.stopped ? " stopped" : "");
+    const trails = s.active_trails.filter(t => t.pillar === p.index)
+      .map(t => `<span class="trail">${t.color}${t.origin === "drag" ? "·拖影" : ""}</span>`).join("");
+    div.innerHTML = `
+      <h3><span>${p.index + 1}号柱</span>
+        <span class="muted">${p.stopped ? "已停水" : "水幕开"}</span></h3>
+      <div class="water ${p.water_on ? "" : "off"}">${trails}</div>
+      <label>喷头强度 ${p.spray.toFixed(2)}</label>
+      <input type="range" min="0" max="1" step="0.05" value="${p.spray}"
+        ${p.stopped ? "disabled" : ""} data-p="${p.index}" class="spray">
+      <div class="muted">距离 ${p.distance} · 所需力度 <b>${p.required_power}</b>
+        ${p.next_ball_misses ? " · <span class='bad'>下一球必失</span>" : ""}</div>
+      <div>
+        <button data-p="${p.index}" class="btn-stop danger"
+          ${s.referee.stop_token_available ? "" : "disabled"}>停水验篮</button>
+        <button data-p="${p.index}" class="btn-basket">
+          ${p.basket.opened ? "合上篮盖" : "打开球篮清点"}</button>
+      </div>
+      <div class="basket">
+        ${p.basket.basket_id} ${p.basket.opened ? "（开）" : "（盖）"} · ${p.basket.count}颗<br>
+        ${p.basket.colors.map(ballDot).join("") || '<span class="muted">空篮</span>'}
+      </div>`;
+    box.appendChild(div);
+  });
+  box.querySelectorAll(".spray").forEach(el => el.oninput = (e) =>
+    act("spray", {pillar: +e.target.dataset.p, spray: +e.target.value}));
+  box.querySelectorAll(".btn-stop").forEach(el => el.onclick = () => {
+    const sug = s.referee.suggested_stop;
+    if (sug !== null && sug !== +el.dataset.p)
+      if (!confirm(`裁判程序建议先停 ${sug + 1} 号柱，仍要停 ${+el.dataset.p + 1} 号柱吗？`)) return;
+    act("stop", {pillar: +el.dataset.p});
+  });
+  box.querySelectorAll(".btn-basket").forEach(el => el.onclick = () => {
+    const p = +el.dataset.p, open = s.pillars[p].basket.opened;
+    act(open ? "close_basket" : "open_basket", {pillar: p});
+  });
+
+  const ticker = $("ticker");
+  s.popups.forEach(p => {
+    const row = document.createElement("div");
+    row.innerHTML = `<span class="tag ${p.tag}">${p.tag}</span>${p.text}`;
+    ticker.prepend(row);
+  });
+
+  $("tickets").innerHTML = s.tickets.map(t =>
+    `<tr><td>${t.seq}</td><td>${t.text}</td><td><b>${t.owner}</b></td>
+     <td class="${t.verified ? "ok" : "muted"}">${t.verified ? "已验" : "未验/待对账"}</td></tr>`
+  ).join("") || '<tr><td colspan="4" class="muted">尚未发票</td></tr>';
+
+  $("records").innerHTML = s.records.map(r =>
+    `<tr><td>${r.seq}</td><td>${ballDot(r.color)}${r.ball_id}</td>
+     <td>${r.player}</td><td>${r.pillar + 1}</td>
+     <td class="${r.hit ? "ok" : "bad"}">${r.hit ? "中" : (r.forced_miss ? "停水必失" : "漏")}</td>
+     <td>${r.basket_id || "—"}</td></tr>`).join("");
+  $("cam-info").textContent = `共 ${s.camera.entries} 条 · ${s.camera.sealed ? "已封存" : "记录中"}`;
+}
+
+$("th-power").oninput = (e) => $("th-power-v").textContent = (+e.target.value).toFixed(2);
+$("btn-throw").onclick = () => act("throw", {
+  pillar: +$("th-pillar").value, power: +$("th-power").value,
+  color: $("th-color").value || null
+});
+$("btn-drag").onclick = () => act("drag", {
+  pillar: +$("th-pillar").value, color: $("th-color").value || "红"
+});
+$("btn-swap").onclick = () => act("swap", {pillar_a: 0, pillar_b: 1});
+$("btn-mode-streak").onclick = () => act("mode", {mode: "按连中次数兑换"});
+$("btn-mode-color").onclick = () => act("mode", {mode: "按集齐的颜色兑换"});
+$("btn-seal").onclick = async () => {
+  const d = await act("seal", {});
+  if (d) alert("相机已封存，链首哈希：" + d.result.seal_digest.slice(0, 16) + "…");
+};
+$("btn-reconcile").onclick = async () => {
+  const d = await act("reconcile", {});
+  if (!d) return;
+  const r = d.result;
+  $("reconcile").innerHTML =
+    `总投 ${r.total_throws} ＝ 命中 ${r.hits} ＋ 漏玩 ${r.missed_chances}（剩余机会 ${r.chances_left}）<br>` +
+    `相机哈希链：<b class="${r.camera_chain_ok ? "ok" : "bad"}">` +
+    `${r.camera_chain_ok ? "完整" : "断裂"}</b> · 封存：${r.camera_sealed ? "是" : "否"}<br>` +
+    `奖票 ${r.tickets.length} 张，均有领取人；篮内实物与相机记录：` +
+    `<b class="${r.discrepancies.length ? "bad" : "ok"}">` +
+    `${r.discrepancies.length ? "有出入" : "一致"}</b>` +
+    (r.discrepancies.length ? "<br>" + r.discrepancies.join("<br>") : "");
+};
+refresh();
+setInterval(refresh, 2500);
+</script>
+</body>
+</html>
